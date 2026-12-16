@@ -1,0 +1,252 @@
+---
+title: "Comparación de métodos de clasificación"
+author: "Rafael Molero Navarro"
+date: "Marzo de 2026"
+lang: es
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 2
+    number_sections: false
+  html_document:
+    toc: true
+    toc_depth: 2
+    number_sections: false
+---
+
+# Introducción
+
+En este proyecto comparo cuatro métodos de clasificación: regresión logística, análisis discriminante lineal (LDA), análisis discriminante cuadrático (QDA) y Naive Bayes. Para hacerlo, genero datos simulados en distintos escenarios y observo cómo cambia el rendimiento de cada modelo según la distribución de las clases.
+
+La idea es comprobar no solo qué método obtiene un menor error, sino también cómo influyen factores como la distancia entre las medias, la correlación entre variables y las diferencias entre las matrices de covarianzas.
+
+# Preparación de los datos
+
+En primer lugar, genero dos grupos de observaciones a partir de distribuciones normales multivariantes. Cada observación tiene dos variables (`X1` y `X2`) y una etiqueta que indica a qué clase pertenece.
+
+Para tener una primera referencia, separo los datos en dos subconjuntos: entrenamiento y test. Después, esta misma idea se utiliza en las simulaciones de los distintos escenarios.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.width = 7,
+  fig.height = 4.5
+)
+```
+
+```{r librerias}
+library(MASS)
+library(e1071)
+
+set.seed(2600)
+
+# Parámetros del primer escenario
+n = 400
+mu1 = c(0, 0)
+sig1 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+mu2 = c(5, 5)
+sig2 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+
+# Generamos las dos clases y las reunimos en un único conjunto de datos
+class1 = mvrnorm(n = n, mu = mu1, Sigma = sig1)
+class2 = mvrnorm(n = n, mu = mu2, Sigma = sig2)
+features <- rbind(class1, class2)
+class <- c(rep(0, n), rep(1, n))
+data <- data.frame(cbind(features, class))
+colnames(data) <- c("X1", "X2", "Class")
+
+# Separamos las observaciones para entrenamiento y test
+esPar <- 1:(n * 2) %% 2 == 0
+train <- data[!esPar, ]
+test <- data[esPar, ]
+
+# Comprobamos visualmente cómo quedan los dos subconjuntos
+par(mfrow = c(1, 2))
+plot(train[, 1], train[, 2], col = factor(train[, 3]), asp = 1,
+     main = "Datos de entrenamiento", xlab = "X1", ylab = "X2")
+plot(test[, 1], test[, 2], col = factor(test[, 3]), asp = 1,
+     main = "Datos de test", xlab = "X1", ylab = "X2")
+par(mfrow = c(1, 1))
+```
+
+# Procedimiento de comparación
+
+Para que la comparación no dependa de una única división de los datos, repito el proceso 200 veces en cada escenario. En cada repetición genero una nueva muestra, separo entrenamiento y test, ajusto los modelos y calculo la proporción de observaciones clasificadas incorrectamente en el conjunto de test.
+
+Al final, reúno los errores en una tabla y los represento mediante diagramas de caja. Así puedo comparar tanto el error medio como la variabilidad de los resultados.
+
+```{r funcion-comparacion}
+calcula_escenario <- function(n, mu1, sig1, mu2, sig2){
+  set.seed(2600)
+  lr_error = c()  # Errores de regresión logística
+  lda_error = c() # Errores de LDA
+  qda_error = c() # Errores de QDA
+  nb_error = c()  # Errores de Naive Bayes
+
+  for(i in 1:200){
+    # Generamos los datos de las dos clases
+    class0 <- mvrnorm(n = n, mu = mu1, Sigma = sig1, empirical = F)
+    class1 <- mvrnorm(n = n, mu = mu2, Sigma = sig2, empirical = F)
+    features <- rbind(class0, class1)
+    class <- c(rep(0, n), rep(1, n))
+    data <- data.frame(cbind(features, class))
+    colnames(data) <- c("X1", "X2", "Class")
+
+    # Dividimos los datos en entrenamiento y test
+    esPar <- 1:(n * 2) %% 2 == 0
+    train <- data[!esPar, ]
+    test <- data[esPar, ]
+
+    # Mostramos la distribución de los datos en la primera repetición
+    if (i == 1){
+      par(mfrow = c(1, 2))
+      plot(train[, 1], train[, 2], col = factor(train[, 3]), asp = 1,
+           main = "Entrenamiento", xlab = "X1", ylab = "X2")
+      plot(test[, 1], test[, 2], col = factor(test[, 3]), asp = 1,
+           main = "Test", xlab = "X1", ylab = "X2")
+      par(mfrow = c(1, 1))
+    }
+
+    # Ajustamos los modelos con los datos de entrenamiento
+    train_lr <- glm(Class ~ X1 + X2, data = train, family = "binomial")
+    train_lda <- lda(Class ~ X1 + X2, data = train)
+    train_nb <- naiveBayes(as.factor(Class) ~ X1 + X2, data = train)
+
+    # Regresión logística: convertimos las probabilidades en clases
+    prob_lr <- predict(train_lr, test, type = "response")
+    pred_lr <- ifelse(prob_lr > 0.5, 1, 0)
+    lr_error[i] <- mean(pred_lr != test$Class)
+
+    # Análisis discriminante lineal
+    pred_lda <- predict(train_lda, test)$class
+    lda_error[i] <- mean(pred_lda != test$Class)
+
+    # Análisis discriminante cuadrático
+    # Si el ajuste no es posible en alguna repetición, guardamos NA
+    error_qda <- try({
+      train_qda <- qda(Class ~ X1 + X2, data = train)
+      pred_qda <- predict(train_qda, test)$class
+      qda_error[i] <- mean(pred_qda != test$Class)
+    }, silent = T)
+    if(class(error_qda) == "try-error") qda_error[i] <- NA
+
+    # Naive Bayes
+    pred_nb <- predict(train_nb, test)
+    nb_error[i] <- mean(pred_nb != test$Class)
+  }
+
+  # Reunimos los errores para comparar los cuatro métodos
+  errores_df <- data.frame(
+    Logistica = lr_error,
+    LDA = lda_error,
+    QDA = qda_error,
+    NaiveBayes = nb_error
+  )
+
+  par(mfrow = c(1, 1))
+  boxplot(errores_df,
+          main = "Comparación del error de clasificación",
+          ylab = "Error en el conjunto de test",
+          xlab = "Modelo",
+          col = c("#9BB7D4", "#A8C6B0", "#D9B6A3", "#D8CC9E"),
+          las = 1)
+
+  # Mostramos el error medio de cada modelo
+  cat("Error medio después de 200 simulaciones:\n")
+  print(colMeans(errores_df))
+}
+```
+
+# Resultados por escenario
+
+En los siguientes apartados cambio los parámetros de las distribuciones para estudiar distintas situaciones. Mantengo el mismo procedimiento en todos los casos, de forma que los resultados se puedan comparar.
+
+## Escenario 1 · Clases claramente separadas
+
+Las medias de las dos clases están bastante alejadas y ambas tienen la misma matriz de covarianzas. Es un caso relativamente sencillo: espero que los modelos puedan distinguir bien los dos grupos.
+
+```{r escenario-1}
+n = 400
+mu1 = c(0, 0)
+sig1 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+mu2 = c(5, 5)
+sig2 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+calcula_escenario(n, mu1, sig1, mu2, sig2)
+```
+
+El error obtenido es muy bajo en los cuatro métodos. Tiene sentido, porque las medias están bastante separadas y la dispersión de los datos es pequeña en comparación con esa distancia. En la práctica, las dos clases apenas se solapan, por lo que la clasificación resulta sencilla independientemente del modelo utilizado.
+
+## Escenario 2 · Mayor solapamiento entre clases
+
+En este caso acerco las medias y mantengo la misma matriz de covarianzas. De esta forma, los grupos quedan más próximos y la separación entre ellos resulta menos evidente.
+
+```{r escenario-2}
+n = 400
+mu1 = c(1, 1)
+sig1 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+mu2 = c(-1, -1)
+sig2 = matrix(c(1, 0, 0, 1), nrow = 2, ncol = 2)
+calcula_escenario(400, mu1, sig1, mu2, sig2)
+```
+
+Como las clases están más cerca, aumenta el solapamiento y también el error de clasificación. Los cuatro modelos obtienen resultados bastante parecidos, con un error medio cercano al 7,8 %. Aun así, el rendimiento sigue siendo razonablemente bueno.
+
+## Escenario 3 · Diferencias en dispersión y correlación
+
+Ahora modifico las matrices de covarianzas de las dos clases. Además de tener medias distintas, los grupos presentan patrones de dispersión y correlación diferentes. Esto permite comprobar si los modelos aprovechan esa información.
+
+```{r escenario-3}
+n = 400
+mu1 = c(1, 1)
+sig1 = matrix(c(1, 0.8, 0.8, 1), nrow = 2, ncol = 2)
+mu2 = c(-1, -1)
+sig2 = matrix(c(2, -0.8, -0.8, 2), nrow = 2, ncol = 2)
+calcula_escenario(n, mu1, sig1, mu2, sig2)
+```
+
+En este escenario QDA consigue el menor error. Es un resultado coherente con la configuración de los datos, ya que este método permite que cada clase tenga su propia matriz de covarianzas. Naive Bayes queda algo por detrás, algo que puede estar relacionado con que las variables presentan correlación y el método parte de una hipótesis de independencia entre ellas.
+
+## Escenario 4 · Misma media y distinta estructura de covarianzas
+
+Aquí las dos clases comparten el mismo vector de medias, pero tienen correlaciones de signo contrario. Por tanto, la diferencia entre ellas no está en su posición central, sino en la forma y orientación que toman los datos.
+
+```{r escenario-4}
+n = 400
+mu1 = c(1, 1)
+sig1 = matrix(c(1, -0.95, -0.95, 1), nrow = 2, ncol = 2)
+mu2 = c(1, 1)
+sig2 = matrix(c(1, 0.95, 0.95, 1), nrow = 2, ncol = 2)
+calcula_escenario(n, mu1, sig1, mu2, sig2)
+```
+
+QDA vuelve a destacar, ya que puede adaptarse a las diferencias entre las matrices de covarianzas. En cambio, la regresión logística y LDA tienen dificultades porque la separación entre las clases no se puede representar bien mediante una frontera lineal. Naive Bayes también obtiene un error elevado, algo esperable al existir una correlación muy marcada entre las variables.
+
+## Escenario 5 · Clases separadas con matrices singulares
+
+En el último caso las dos clases tienen la misma estructura de covarianzas, con una correlación extrema, pero sus medias son distintas. Esta configuración permite ver cómo se comportan los modelos cuando la matriz de covarianzas deja de ser invertible.
+
+```{r escenario-5}
+n = 400
+mu1 = c(2, 2)
+sig1 = matrix(c(1, -1, -1, 1), nrow = 2, ncol = 2)
+mu2 = c(0, 0)
+sig2 = matrix(c(1, -1, -1, 1), nrow = 2, ncol = 2)
+calcula_escenario(n, mu1, sig1, mu2, sig2)
+```
+
+En este escenario, la regresión logística y Naive Bayes consiguen errores prácticamente nulos. LDA presenta un error cercano al 50 % y QDA no puede ajustarse correctamente en las repeticiones en las que aparece el problema de singularidad.
+
+Es interesante comparar este resultado con el escenario anterior. Aunque en ambos hay una correlación muy alta, aquí la diferencia entre las medias permite separar las clases con mucha facilidad. Por eso Naive Bayes obtiene un resultado muy bueno, a pesar de que la independencia entre variables no se cumple.
+
+# Conclusiones
+
+La comparación muestra que no hay un método que funcione mejor en todas las situaciones. El resultado depende de cómo estén distribuidos los datos y, en particular, de la relación entre las medias y las matrices de covarianzas de cada clase.
+
+En los escenarios donde las clases están bien separadas, los cuatro métodos ofrecen errores muy bajos. Cuando aumenta el solapamiento, el error también sube y las diferencias entre modelos se hacen más visibles. QDA destaca cuando las clases presentan estructuras de covarianza diferentes, mientras que los métodos con fronteras lineales tienen más dificultades cuando la separación no sigue ese patrón.
+
+También se observa que la correlación entre variables puede perjudicar a Naive Bayes, aunque no necesariamente conduce a un mal resultado en todos los casos. El último escenario es un buen ejemplo: pese a la correlación extrema, la separación entre las medias es suficiente para obtener una clasificación casi perfecta.
+
+En conjunto, estos experimentos sirven para ver por qué conviene conocer la estructura de los datos antes de elegir un clasificador y por qué es útil comparar varios modelos en lugar de quedarse únicamente con uno.
