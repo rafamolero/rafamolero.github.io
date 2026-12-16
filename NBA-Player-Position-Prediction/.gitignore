@@ -1,0 +1,16 @@
+
+# Archivos temporales de R
+.Rhistory
+.RData
+.Ruserdata
+
+# Archivos temporales de RStudio
+.Rproj.user/
+
+# Archivos de respaldo
+*.bak
+*.tmp
+*~
+
+# Archivos auxiliares de generación de informes
+*.log
