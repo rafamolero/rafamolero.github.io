@@ -1,6 +1,6 @@
 # ¡Hola! Soy Rafael Molero Navarro 👋
 
-### Data Analyst | Junior Data Scientist | Estadístico
+### Data Analyst | Data Scientist | Estadístico
 
 Graduado en Estadística por la Universidad de Granada, con interés en el análisis de datos, Business Intelligence y Machine Learning.
 
