@@ -74,27 +74,17 @@ Estudio comparativo de diferentes algoritmos de clasificación mediante simulaci
 - Naive Bayes.
 - Comparación de tasas de error mediante 200 simulaciones por escenario.
 
-### 3. Reducción de dimensionalidad y visualización de MNIST
-**R · PCA · t-SNE · UMAP**
+### 3. Predicción del éxito de campañas de Kickstarter
+**Python · Machine Learning · Clasificación · XGBoost**
 
-Aplicación de técnicas de reducción de dimensionalidad para explorar y visualizar imágenes manuscritas del conjunto de datos MNIST.
+Análisis de datos de campañas de Kickstarter para desarrollar modelos de Machine Learning capaces de predecir si un proyecto alcanzará su objetivo de financiación.
 
-- Análisis de componentes principales (PCA).
-- Visualización mediante t-SNE.
-- Aplicación de UMAP.
-- Comparación de las representaciones obtenidas.
-- Estudio de la separación visual entre clases.
-
-### 4. Análisis estadístico y proyectos adicionales
-
-También he trabajado en proyectos relacionados con:
-
-- Escalado y clasificación mediante KNN.
-- Escalamiento multidimensional (MDS).
-- Modelos de ecuaciones estructurales.
-- Correlaciones canónicas y análisis multivariante.
-
-> Cada proyecto se irá ampliando con documentación, código, visualizaciones y conclusiones.
+- Exploración y visualización de datos para identificar patrones relacionados con el éxito de las campañas.
+- Preparación de datos mediante codificación de variables categóricas y estandarización de variables numéricas.
+- Construcción y comparación de diferentes algoritmos de clasificación.
+- Optimización de hiperparámetros mediante validación cruzada (*GridSearchCV*).
+- Evaluación de modelos mediante Accuracy, F1-score, ROC-AUC y matriz de confusión.
+- Interpretación de resultados y comparación del rendimiento de los modelos.
 
 ---
 
